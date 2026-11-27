@@ -142,7 +142,7 @@ extension BrowserWindowController {
         switch command.owner {
         case .browser: browser
         case .window: self
-        case .application: NSApp.delegate as? AppDelegate
+        case .application: AppDelegate.current
         case .split: splitController
         }
     }

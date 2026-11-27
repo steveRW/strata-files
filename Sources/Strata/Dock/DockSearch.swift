@@ -281,7 +281,7 @@ final class DockSearch: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NS
         clear()
         box.resignKey()
         if reveal, let url = item.url {
-            (NSApp.delegate as? AppDelegate)?.revealInStrata([url])
+            AppDelegate.current?.revealInStrata([url])
         } else {
             item.run()
         }
@@ -432,7 +432,7 @@ enum DockSearchItems {
     static func show(_ url: URL) {
         Task {
             let (opening, located) = await FileEntry.locate(url)
-            guard let delegate = NSApp.delegate as? AppDelegate else { return }
+            guard let delegate = AppDelegate.current else { return }
             if opening == .folder { delegate.showFolder(located) } else { delegate.revealInStrata([located]) }
         }
     }
@@ -488,7 +488,7 @@ enum DockSearchItems {
             }
         }
         func send(_ command: StrataCommand) { NSApp.sendAction(command.action, to: nil, from: nil) }
-        let delegate = NSApp.delegate as? AppDelegate
+        let delegate = AppDelegate.current
         return [
             command(.newWindow) { send(.newWindow) },
             command(.connectToServer, keywords: ["sftp", "s3", "smb"]) { delegate?.frontController().connectToServer(nil) },
@@ -546,7 +546,7 @@ enum DockSearchItems {
                                  subtitle: summary.map { "\($0) · \(count)" } ?? count, icon: magnifier, kind: .action,
                                  fixedScore: summary == nil ? 4 : 900) {
             NSApp.activate()
-            (NSApp.delegate as? AppDelegate)?.frontController().search(query, in: nil)
+            AppDelegate.current?.frontController().search(query, in: nil)
         })
         return items
     }

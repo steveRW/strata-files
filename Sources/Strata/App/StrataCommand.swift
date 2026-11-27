@@ -32,7 +32,7 @@ struct StrataCommand {
         item.identifier = NSUserInterfaceItemIdentifier(id)
         item.tag = tag
         item.representedObject = representedObject
-        item.target = target
+        item.target = target ?? (owner == .application ? AppDelegate.current : nil)
         if let symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
         return item
     }

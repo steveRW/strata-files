@@ -57,10 +57,14 @@ class OptInTests(unittest.TestCase):
 
     def test_only_the_executable_opts_into_the_users_own_stores(self):
         executable = ROOT / "Sources" / "Strata" / "main.swift"
+        hosted = ROOT / "Sources" / "Strata" / "App" / "NativeHosting.swift"
+        source = hosted.read_text(encoding="utf-8")
+        self.assertTrue(source.startswith("#if NATIVE_MODULE\n"))
+        self.assertNotIn("override init", code_only(source))
         swift = sorted((ROOT / "Sources").rglob("*.swift")) + sorted(SWIFT_TESTS.rglob("*.swift"))
         offenders = [path.relative_to(ROOT).as_posix() for path in swift
-                     if path != executable and self.OPT_IN.search(code_only(path.read_text(encoding="utf-8")))]
-        self.assertEqual(offenders, [], "Opt into the user's own stores in main.swift only.")
+                     if path not in (executable, hosted) and self.OPT_IN.search(code_only(path.read_text(encoding="utf-8")))]
+        self.assertEqual(offenders, [], "Opt into application stores only at a standalone or explicit hosted lifecycle boundary.")
         self.assertGreaterEqual(len(self.OPT_IN.findall(code_only(executable.read_text(encoding="utf-8")))), 4)
 
 

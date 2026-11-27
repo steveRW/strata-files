@@ -770,7 +770,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
-        (NSApp.delegate as? AppDelegate)?.undoManager
+        AppDelegate.current?.undoManager
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

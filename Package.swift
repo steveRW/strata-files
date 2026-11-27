@@ -1,5 +1,8 @@
 // swift-tools-version: 6.2
 import PackageDescription
+import Foundation
+
+let hosted = ProcessInfo.processInfo.environment["STRATA_NATIVE_MODULE"] == "1"
 
 // Swift 6.3's hop-to-executor optimization drops the hop back to the caller's actor at the end of some nonisolated async
 // functions (with NonisolatedNonsendingByDefault they run on their caller's actor, and must return there): code on the
@@ -15,9 +18,10 @@ let strataSwiftSettings: [SwiftSetting] = [
     .defaultIsolation(MainActor.self),
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
     .enableUpcomingFeature("InferIsolatedConformances"),
-] + compilerWorkarounds
+] + compilerWorkarounds + (hosted ? [.define("NATIVE_MODULE")] : [])
 
 let appOnlySources = [
+    "NativeHosting.swift",
     "AppDelegate+Trash.swift",
     "AppDelegate.swift",
     "MainMenu.swift",
@@ -125,6 +129,7 @@ let indexSources = [
 let package = Package(
     name: "Strata",
     platforms: [.macOS(.v26)],
+    products: [hosted ? .library(name: "StrataNative", type: .dynamic, targets: ["Strata"]) : .executable(name: "Strata", targets: ["Strata"])],
     dependencies: [
         // Updates (Check for Updates…, automatic checks), pinned to a release and verified by its checksum.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
@@ -254,7 +259,7 @@ let package = Package(
             sources: ["Transfers", "Remote", "Containers"] + appModelSources.map { "Model/\($0)" },
             swiftSettings: strataSwiftSettings
         ),
-        .executableTarget(
+        .target(
             name: "Strata",
             dependencies: [
                 .product(name: "Sparkle", package: "Sparkle"),
@@ -276,7 +281,8 @@ let package = Package(
                 + themeSources.map { "App/\($0)" }
                 + modelSources.map { "Model/\($0)" }
                 + appModelSources.map { "Model/\($0)" }
-                + indexSources.map { "Index/\($0)" },
+                + indexSources.map { "Index/\($0)" }
+                + (hosted ? ["main.swift"] : []),
             swiftSettings: strataSwiftSettings,
             linkerSettings: [
                 .linkedFramework("AppKit"),

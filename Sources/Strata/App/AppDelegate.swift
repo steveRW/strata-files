@@ -3,6 +3,12 @@ import Synchronization
 import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static weak var hostedDelegate: AppDelegate?
+    static var current: AppDelegate? { hostedDelegate ?? (NSApp.delegate as? AppDelegate) }
+    static var applicationWindows: [NSWindow] {
+        NativeModuleIdentity.hosted ? NSApp.windows.filter { $0.windowController is BrowserWindowController } : NSApp.windows
+    }
+
     let browserServices: BrowserServices
 
     init(browserServices: BrowserServices) {
@@ -21,18 +27,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RemoteServerStore.shared.load()
         RemoteCopyStore.shared.setAsideForRemoval()
         Self.raiseFileLimit()
-        registerRevealHandler()
+        if !NativeModuleIdentity.hosted { registerRevealHandler() }
         let preferences = browserServices.preferences, userThemes = UserThemes.shared
         FileViewStyle.applyTheme(preferences)
         ThemeStyle.apply(preferences.colorThemeOptions(among: userThemes), windows: [])
         NotificationCenter.default.addObserver(forName: .appearanceChanged, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 FileViewStyle.applyTheme(preferences)
-                ThemeStyle.apply(preferences.colorThemeOptions(among: userThemes), windows: NSApp.windows)
+                ThemeStyle.apply(preferences.colorThemeOptions(among: userThemes), windows: Self.applicationWindows)
             }
         }
         NotificationCenter.default.addObserver(forName: .colorThemeChanged, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { ThemeStyle.apply(preferences.colorThemeOptions(among: userThemes), windows: NSApp.windows) }
+            MainActor.assumeIsolated { ThemeStyle.apply(preferences.colorThemeOptions(among: userThemes), windows: Self.applicationWindows) }
         }
         // The first window is drawn in the theme as it was last known; the folder says the rest once it has been read.
         Task { await preferences.readThemes(of: userThemes) }
@@ -40,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                           object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 FileViewStyle.applyTheme(preferences)
-                ThemeStyle.apply(preferences.colorThemeOptions(among: userThemes), windows: NSApp.windows)
+                ThemeStyle.apply(preferences.colorThemeOptions(among: userThemes), windows: Self.applicationWindows)
             }
         }
         let index = browserServices.index
@@ -101,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RemoteCopyStore.shared.removeSetAside()
             CopyProviders.live.removeClipboardStaging()
         }
-        DockSearch.shared.apply(atLaunch: true)
+        if !NativeModuleIdentity.hosted { DockSearch.shared.apply(atLaunch: true) }
         Task { [weak self] in await self?.openFirstWindows() }
     }
 

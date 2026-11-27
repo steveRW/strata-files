@@ -28,7 +28,10 @@ usage: strata [path …]
   -w, --workspace  open a saved workspace (Window ▸ Workspaces), by name
 """
 
-let bundleID = "dev.strata.app"
+let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+let containingApp = Bundle(url: executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
+let hostedScheme = containingApp?.object(forInfoDictionaryKey: "NativeFilesURLScheme") as? String
+let bundleID = hostedScheme == nil ? "dev.strata.app" : (containingApp?.bundleIdentifier ?? "dev.strata.app")
 var arguments = Array(CommandLine.arguments.dropFirst())
 var query: String?
 var scope: String?
@@ -82,7 +85,7 @@ func absolute(_ path: String) -> URL {
     return TypedPath.location(of: expanded, in: cwd)
 }
 
-guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+guard let app = hostedScheme == nil ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) : containingApp?.bundleURL else {
     writeError("strata: Strata.app isn't installed\n")
     exit(1)
 }
@@ -90,14 +93,14 @@ guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundl
 var targets: [URL]
 if let workspace {
     var components = URLComponents()
-    components.scheme = "strata"
+    components.scheme = hostedScheme ?? "strata"
     components.host = "workspace"
     components.queryItems = [URLQueryItem(name: "name", value: workspace)]
     guard let url = components.url else { writeError(usage); exit(2) }
     targets = [url]
 } else if let query {
     var components = URLComponents()
-    components.scheme = "strata"
+    components.scheme = hostedScheme ?? "strata"
     components.host = "search"
     components.queryItems = [URLQueryItem(name: "q", value: query)] + (scope.map { [URLQueryItem(name: "in", value: absolute($0).path)] } ?? [])
     guard let url = components.url else { writeError(usage); exit(2) }

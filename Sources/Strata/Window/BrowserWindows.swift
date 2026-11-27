@@ -33,7 +33,7 @@ struct BrowserWindows {
             }
         },
         open: { location, second, parent, services, frame in
-            (NSApp.delegate as? AppDelegate)?.openWindow(at: location, secondPane: second, tabbedWith: parent, services: services, frame: frame)
+            AppDelegate.current?.openWindow(at: location, secondPane: second, tabbedWith: parent, services: services, frame: frame)
         },
         preview: { panel, source in
             guard source.window?.isVisible == true else { return false }

@@ -1,4 +1,5 @@
 import AppKit
+import StrataSupport
 
 extension Notification.Name {
     package static let alternatingRowsChanged = Notification.Name("StrataAlternatingRowsChanged")
@@ -34,8 +35,12 @@ package final class Prefs: PreviewTextSettings {
 
     package static func useApplicationPreferences() {
         precondition(selected == nil, "Configure preferences before creating app services")
-        selected = Prefs(defaults: .standard, domainName: Bundle.main.bundleIdentifier ?? "dev.strata.app",
+        let domain = NativeModuleIdentity.namespace
+        selected = Prefs(defaults: NativeModuleIdentity.hosted ? UserDefaults(suiteName: domain)! : .standard, domainName: NativeModuleIdentity.hosted ? domain : (Bundle.main.bundleIdentifier ?? domain),
                          notifications: .default)
+        if NativeModuleIdentity.hosted, selected?.defaults.object(forKey: Key.indexesFiles) == nil {
+            selected?.defaults.set(false, forKey: Key.indexesFiles)
+        }
     }
 
     package static var shared: Prefs {

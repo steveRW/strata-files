@@ -22,7 +22,7 @@ package nonisolated struct KeychainAccess: Sendable {
 /// never in preferences.
 package nonisolated struct RemoteKeychain: Sendable {
     package static let shared = RemoteKeychain(access: .system)
-    private static let service = "Strata S3"
+    private static let service = NativeModuleIdentity.hosted ? NativeModuleIdentity.namespace + ".s3" : "Strata S3"
 
     private let access: KeychainAccess
 

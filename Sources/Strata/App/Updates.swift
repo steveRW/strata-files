@@ -1,4 +1,5 @@
 import AppKit
+import StrataSupport
 import Sparkle
 import SwiftUI
 
@@ -12,7 +13,7 @@ final class Updates {
     let controller: SPUStandardUpdaterController?
 
     private init() {
-        let configured = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
+        let configured = !NativeModuleIdentity.hosted && Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
             && Bundle.main.bundleURL.pathExtension == "app"
         controller = configured
             ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil) : nil
