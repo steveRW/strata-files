@@ -484,6 +484,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// Path bar, sidebar, title, search field and scope bar for the focused pane.
     func updateChrome() {
+        services.workspaces.scheduleLayoutCheckpoint(from: self)
         switch destination {
         case .folder(let url):
             let url = (browser.mode == .columns ? pane.columnLocation : nil) ?? url
@@ -746,7 +747,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidMove(_ notification: Notification) { rememberWindowFrame() }
 
-    func windowDidResize(_ notification: Notification) { rememberWindowFrame() }
+    func windowDidResize(_ notification: Notification) {
+        rememberWindowFrame()
+        services.workspaces.scheduleLayoutCheckpoint(from: self)
+    }
 
     private func rememberWindowFrame() {
         guard remembersWindowFrame, !isClosed, let window else { return }
@@ -775,6 +779,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         services.windowSession.windowBecameKey(self)
+        services.workspaces.scheduleLayoutCheckpoint(from: self)
         if !isClosed, clipboardMonitoring == nil { clipboardMonitoring = services.clipboard.monitor() }
         services.clipboard.refresh()
         // What's there may have changed while we were away: it's read again in the background, and the sidebar follows.

@@ -3,6 +3,7 @@ import StrataSupport
 
 /// A named set of tabs, each with one or two pane folders, reopened as a window.
 package nonisolated struct Workspace: Codable, Equatable, Sendable {
+    package var id: UUID? = nil
     package var name: String
     /// Each tab's pane folders: one, or two in dual pane.
     package var tabs: [[String]]
@@ -30,7 +31,7 @@ package nonisolated struct Workspace: Codable, Equatable, Sendable {
         self.selectedTab = selectedTab
     }
 
-    private enum CodingKeys: String, CodingKey { case name, tabs, modes, saved, shares, navigation, activePanes, selectedTab, frame }
+    private enum CodingKeys: String, CodingKey { case id, name, tabs, modes, saved, shares, navigation, activePanes, selectedTab, frame }
 
     package func history(tab: Int, pane: Int) -> SavedNavigation? {
         guard let navigation, navigation.indices.contains(tab), navigation[tab].indices.contains(pane) else { return nil }
@@ -89,6 +90,7 @@ package nonisolated struct Workspace: Codable, Equatable, Sendable {
 extension Workspace {
     package nonisolated init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try? values.decode(UUID.self, forKey: .id)
         name = try values.decode(String.self, forKey: .name)
         tabs = try values.decode([[String]].self, forKey: .tabs)
         modes = try? values.decode([[Int]].self, forKey: .modes)

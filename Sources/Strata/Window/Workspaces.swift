@@ -66,6 +66,84 @@ final class Workspaces {
         return saved.first { $0.name == name } ?? saved.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
+    private var layoutPresentations: [UUID: Bool] = [:]
+    private var requestedLayoutWorkspace: UUID?
+
+    func cancelLayoutActivation() {
+        requestedLayoutWorkspace = nil
+    }
+    private var pendingLayoutSaves: [UUID: Task<Void, Never>] = [:]
+
+    func scheduleLayoutCheckpoint(from controller: BrowserWindowController) {
+        guard let name = controller.groupWorkspaceName,
+              let id = all.first(where: { $0.name == name })?.id,
+              layoutPresentations[id] == true else { return }
+        pendingLayoutSaves[id]?.cancel()
+        pendingLayoutSaves[id] = Task { [weak self, weak controller] in
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            guard let self else { return }
+            pendingLayoutSaves[id] = nil
+            guard let window = controller?.window else { return }
+            checkpointLayout(ownedControllers(of: window))
+        }
+    }
+
+    private func layoutKey(_ id: UUID) -> String { "workspace.checkpoint." + id.uuidString }
+
+    private func identifiedWorkspaces() -> [Workspace] {
+        var definitions = all
+        if definitions.contains(where: { $0.id == nil }) {
+            for index in definitions.indices where definitions[index].id == nil {
+                definitions[index].id = UUID()
+            }
+            all = definitions
+        }
+        return definitions
+    }
+
+    private func layoutDescriptor(_ workspace: Workspace) -> [String: Any]? {
+        workspace.id.map { ["workspaceId": $0.uuidString, "name": workspace.name, "saved": true] }
+    }
+
+    func listLayoutWorkspaces() -> [[String: Any]] {
+        identifiedWorkspaces().compactMap(layoutDescriptor)
+    }
+
+    func captureLayoutWorkspace(named name: String, from window: NSWindow) -> [String: Any]? {
+        let controllers = ownedControllers(of: window)
+        guard !name.isEmpty, !controllers.isEmpty, named(name) == nil else { return nil }
+        save(Self.workspace(named: name, of: controllers), from: controllers)
+        guard let definition = named(name), let id = definition.id else { return nil }
+        layoutPresentations[id] = true
+        checkpointLayout(controllers)
+        return layoutDescriptor(definition)
+    }
+
+    func activateLayoutWorkspace(_ id: UUID) -> Bool {
+        guard let definition = identifiedWorkspaces().first(where: { $0.id == id }) else {
+            requestedLayoutWorkspace = nil
+            return false
+        }
+        var workspace = preferences.defaults.data(forKey: layoutKey(id))
+            .flatMap { try? JSONDecoder().decode(Workspace.self, from: $0) } ?? definition
+        workspace.name = definition.name
+        requestedLayoutWorkspace = id
+        if layoutPresentations[id] == nil { layoutPresentations[id] = true }
+        open(workspace, layoutID: id)
+        return true
+    }
+
+    func checkpointLayout(_ controllers: [BrowserWindowController]) {
+        guard let name = controllers.first?.groupWorkspaceName,
+              let definition = all.first(where: { $0.name == name }),
+              let id = definition.id, layoutPresentations[id] == true,
+              !planning.contains(name), !controllers.contains(where: busy.contains) else { return }
+        var snapshot = Self.workspace(named: name, of: controllers, includingNavigation: true)
+        snapshot.id = id
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        preferences.defaults.set(data, forKey: layoutKey(id))
+    }
+
     // MARK: - Saving
 
     /// A workspace named `name` of `controllers`' tabs and panes, as they are now.
@@ -131,7 +209,10 @@ final class Workspaces {
     /// Saves (or replaces, by name) `workspace`, and marks the windows it was made of as that workspace.
     func save(_ workspace: Workspace, from controllers: [BrowserWindowController]) {
         // Exactly that one: names saved before differing only by case are separate workspaces.
-        var saved = all.filter { $0.name != workspace.name }
+        let previous = all
+        var workspace = workspace
+        workspace.id = previous.first { $0.name == workspace.name }?.id ?? workspace.id ?? UUID()
+        var saved = previous.filter { $0.name != workspace.name }
         saved.append(workspace)
         all = saved
         controllers.filter { $0.services === services && !$0.isClosed }.forEach { $0.workspaceName = workspace.name }
@@ -150,6 +231,10 @@ final class Workspaces {
         let controllers = ownedControllers(of: window)
         guard !controllers.isEmpty, let existing = named(name) else { return }
         save(Self.workspace(named: existing.name, of: controllers), from: controllers)
+        if let id = existing.id {
+            preferences.defaults.removeObject(forKey: layoutKey(id))
+            checkpointLayout(controllers)
+        }
     }
 
     enum RenameResult { case renamed, taken, gone }
@@ -166,6 +251,11 @@ final class Workspaces {
     }
 
     func delete(_ name: String) {
+        if let id = all.first(where: { $0.name == name })?.id {
+            preferences.defaults.removeObject(forKey: layoutKey(id))
+            layoutPresentations[id] = nil
+            pendingLayoutSaves.removeValue(forKey: id)?.cancel()
+        }
         all.removeAll { $0.name == name }
         for controller in openControllers(named: name) { controller.workspaceName = nil }
     }
@@ -245,7 +335,7 @@ final class Workspaces {
     /// window goes back to the workspace as it was saved, in the same place on screen; bringing it forward would do
     /// nothing you could see.
     @discardableResult
-    func open(_ workspace: Workspace, from current: NSWindow? = nil) -> Task<Void, Never>? {
+    func open(_ workspace: Workspace, from current: NSWindow? = nil, layoutID: UUID? = nil) -> Task<Void, Never>? {
         services?.windowSession.cancelRestoration()
         var replacing: NSWindow?
         if !workspace.name.isEmpty, let open = openControllers(named: workspace.name).first(where: { !$0.isClosed }),
@@ -270,17 +360,22 @@ final class Workspaces {
             planning.remove(workspace.name)
             // The window it was to replace closed meanwhile: nothing changes.
             if replaces, replacing.map(ownedControllers(of:))?.isEmpty != false { return }
-            openPlanned(plan, of: workspace, replacing: replacing)
+            if let layoutID {
+                guard requestedLayoutWorkspace == layoutID,
+                      all.contains(where: { $0.id == layoutID && $0.name == workspace.name }) else { return }
+                layoutPresentations[layoutID] = plan.missing.isEmpty
+            }
+            openPlanned(plan, of: workspace, replacing: replacing, offerDeletion: layoutID == nil)
         }
     }
 
-    private func openPlanned(_ plan: WorkspacePlan, of workspace: Workspace, replacing: NSWindow?) {
+    private func openPlanned(_ plan: WorkspacePlan, of workspace: Workspace, replacing: NSWindow?, offerDeletion: Bool) {
         guard !plan.tabs.isEmpty else {
             let alert = NSAlert()
             alert.messageText = String(localized: "None of the folders in “\(workspace.name)” are there anymore")
             alert.informativeText = Self.list(plan.missing)
             alert.addButton(withTitle: String(localized: "OK"))
-            alert.addButton(withTitle: String(localized: "Delete Workspace"))
+            if offerDeletion { alert.addButton(withTitle: String(localized: "Delete Workspace")) }
             if alert.runModal() == .alertSecondButtonReturn { confirmDelete(workspace.name, in: nil) }
             return
         }

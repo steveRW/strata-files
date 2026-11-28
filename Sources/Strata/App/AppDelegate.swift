@@ -88,6 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        finishLaunching(openWindows: true)
+    }
+
+    func finishLaunching(openWindows: Bool) {
         #if DEBUG
         MainThreadWatchdog.start()
         #endif
@@ -108,7 +112,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CopyProviders.live.removeClipboardStaging()
         }
         if !NativeModuleIdentity.hosted { DockSearch.shared.apply(atLaunch: true) }
-        Task { [weak self] in await self?.openFirstWindows() }
+        if openWindows {
+            Task { [weak self] in await self?.openFirstWindows() }
+        } else {
+            launching = false
+        }
     }
 
     /// What was opened at launch, else the last session's windows, else one at the start location.
@@ -223,6 +231,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shows items selected in their folders, from outside a window: the search box in the Dock.
     func revealInStrata(_ urls: [URL]) { reveal(urls) }
+
+    func presentHostedSession() {
+        browserServices.windowSession.reopen(at: startLocation)
+    }
 
     /// The window in front, or a new one when there's none: for commands run from outside a window.
     func frontController() -> BrowserWindowController {

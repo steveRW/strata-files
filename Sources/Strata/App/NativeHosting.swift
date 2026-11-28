@@ -16,8 +16,9 @@ import AppKit
 public final class NativeStrataModule: NSObject {
     private var delegate: AppDelegate?
     private var menu: NSMenu?
+    private var deferredWindowRestore = false
 
-    @objc public func show() {
+    private func initialize(present: Bool) {
         if delegate == nil {
             SecureStorage.useApplicationStorage()
             Prefs.useApplicationPreferences()
@@ -43,12 +44,44 @@ public final class NativeStrataModule: NSObject {
             mark(menu?.items ?? [], target: NSApp.helpMenu, role: "help")
             mark(menu?.items ?? [], target: NSApp.servicesMenu, role: "services")
             NSApp.mainMenu = previous
-            owner.applicationDidFinishLaunching(notification)
-        } else {
-            _ = delegate?.frontController()
+            deferredWindowRestore = !present
+            owner.finishLaunching(openWindows: present)
+        } else if present {
+            if deferredWindowRestore {
+                deferredWindowRestore = false
+                delegate?.presentHostedSession()
+            } else {
+                _ = delegate?.frontController()
+            }
         }
+    }
+
+    @objc public func show() {
+        initialize(present: true)
         if let menu { NSApp.mainMenu = menu }
         NSApp.activate()
+    }
+
+    @objc public func listLayoutWorkspaces() -> NSArray {
+        initialize(present: false)
+        return (delegate?.browserServices.workspaces.listLayoutWorkspaces() ?? []) as NSArray
+    }
+
+    @objc public func captureLayoutWorkspace(_ name: NSString) -> NSDictionary? {
+        guard let delegate, let window = BrowserWindows.native.controllers().first(where: {
+            $0.window?.isKeyWindow == true
+        })?.window ?? BrowserWindows.native.controllers().first?.window else { return nil }
+        return delegate.browserServices.workspaces.captureLayoutWorkspace(named: name as String, from: window) as NSDictionary?
+    }
+
+    @objc public func activateLayoutWorkspace(_ identifier: NSString) -> NSNumber {
+        guard let id = UUID(uuidString: identifier as String) else { return false }
+        initialize(present: false)
+        return NSNumber(value: delegate?.browserServices.workspaces.activateLayoutWorkspace(id) ?? false)
+    }
+
+    @objc public func cancelLayoutActivation() {
+        delegate?.browserServices.workspaces.cancelLayoutActivation()
     }
 
     @objc public func newWindow() {

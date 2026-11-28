@@ -82,6 +82,7 @@ import AppKit
         if closing?.members.contains(ObjectIdentifier(controller)) != true {
             let group = services.workspaces.ownedControllers(of: window)
             guard !group.isEmpty else { return }
+            services.workspaces.checkpointLayout(group)
             closing = (Set(group.map(ObjectIdentifier.init)), snapshot(group))
         }
         guard closeWork == nil else { return }
@@ -120,6 +121,7 @@ import AppKit
             guard let window = controller.window else { return nil }
             let group = services?.workspaces.ownedControllers(of: window) ?? []
             guard let first = group.first, seen.insert(ObjectIdentifier(first)).inserted else { return nil }
+            services?.workspaces.checkpointLayout(group)
             return snapshot(group)
         }
         rememberedSession = saved
