@@ -199,6 +199,12 @@ package final class TransferQueue {
     /// For `applicationShouldTerminate`: asks before quitting while transfers run. Stopping them first removes
     /// partially written items and keeps every finished one, so nothing half-copied is left behind.
     package func shouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        prepareTermination { approved in app.reply(toApplicationShouldTerminate: approved) }
+    }
+
+    /// In a hosted process, completion goes to its coordinator rather than
+    /// authorizing termination of the entire NSApplication.
+    package func prepareTermination(completion: @escaping (Bool) -> Void) -> NSApplication.TerminateReply {
         let active = jobs.filter { $0.state.isActive }
         guard !active.isEmpty else { return .terminateNow }
         let alert = NSAlert()
@@ -216,10 +222,12 @@ package final class TransferQueue {
         active.forEach { $0.cancel() }
         Task {
             for job in active { await job.finished() }
-            app.reply(toApplicationShouldTerminate: true)
+            completion(true)
         }
         return .terminateLater
     }
+
+    package var terminationReady: Bool { !jobs.contains { $0.state.isActive } }
 
     // MARK: - Jobs
 

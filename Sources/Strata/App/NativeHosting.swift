@@ -109,9 +109,25 @@ public final class NativeStrataModule: NSObject {
 
     @objc public func moduleMenu() -> NSMenu? { menu }
 
-    @objc public func terminationReply() -> NSNumber {
-        NSNumber(value: (delegate?.applicationShouldTerminate(NSApp) ?? .terminateNow).rawValue)
+    @objc public func prepareTermination(_ completion: NSObject) -> NSNumber {
+        guard let delegate else {
+            return NSNumber(value: NSApplication.TerminateReply.terminateNow.rawValue)
+        }
+        let reply = delegate.browserServices.transfers.prepareTermination { approved in
+            completion.perform(NSSelectorFromString("resolve:"), with: NSNumber(value: approved))
+        }
+        return NSNumber(value: reply.rawValue)
     }
+
+    @objc public func validateTermination() -> NSNumber {
+        NSNumber(value: delegate?.browserServices.transfers.terminationReady ?? true)
+    }
+
+    @objc public func commitTermination() {}
+
+    // An already authorized transfer cancellation is irreversible; the
+    // host discards any late completion if another participant refuses.
+    @objc public func cancelTermination() {}
 
     @objc public func terminate() {
         delegate?.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification, object: NSApp))
